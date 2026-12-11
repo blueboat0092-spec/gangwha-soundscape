@@ -8,6 +8,7 @@
 <link rel="icon" href="/favicon.png" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   :root {
     --font-mono: ui-monospace, 'SFMono-Regular', Consolas, Menlo, Monaco, 'Courier New', monospace;
@@ -93,6 +94,9 @@
   details summary { cursor: pointer; font-size: 13px; color: var(--ink); font-weight: 600; }
   details[open] summary { margin-bottom: 12px; }
   .notice { background: #fff7e6; border: 1px solid #e9c46a; padding: 12px; font-size: 13px; line-height: 1.6; margin-top: 16px; display: none; }
+  #feedMap { height: 300px; border: 1px solid var(--line); margin: 14px 0 4px; z-index: 0; }
+  #map { height: 240px; border: 1px solid var(--line); margin-top: 8px; z-index: 0; }
+  .map-link { font-family: var(--font-mono); font-size: 11.5px; color: var(--sub); }
   footer { margin-top: 30px; font-family: var(--font-mono); font-size: 11px; color: var(--sub); }
   footer a { color: var(--sub); }
 </style>
@@ -115,6 +119,8 @@
     <span class="count" id="count"></span>
   </div>
 
+  <div id="feedMap" hidden></div>
+
   <main id="feed"><div class="empty">불러오는 중…</div></main>
 
   <footer>© 이철민 · <a href="https://sorizip.com">sorizip.com</a></footer>
@@ -124,21 +130,21 @@
 
 <div class="sheet" id="sheet" aria-hidden="true">
   <div class="sheet-inner">
-    <div class="sheet-head"><b>소리 올리기</b><button class="x" id="closeWrite" aria-label="닫기">×</button></div>
+    <div class="sheet-head"><b id="sheetTitle">소리 올리기</b><button class="x" id="closeWrite" aria-label="닫기">×</button></div>
     <form id="form" autocomplete="off">
       <div>
-        <label for="author">이름 또는 별칭 <small>*</small></label>
+        <label for="author">이름 / name <small>*</small></label>
         <input type="text" id="author" name="author" maxlength="40" required />
       </div>
       <div>
-        <label for="title">소리 이름 <small>* 예: 와우산 정상의 까치</small></label>
-        <input type="text" id="title" name="title" maxlength="80" required />
+        <label for="title">제목 / title <small>*</small></label>
+        <input type="text" id="title" name="title" maxlength="80" required placeholder="예: 와우산 정상의 까치" />
       </div>
 
       <div>
-        <label>소리</label>
+        <label>소리 / sound</label>
         <div class="row">
-          <button type="button" class="btn" id="pickAudio">파일 고르기</button>
+          <button type="button" class="btn" id="pickAudio">파일 업로드</button>
           <button type="button" class="btn rec" id="recBtn">● 바로 녹음</button>
           <span class="file-name" id="audioName"></span>
         </div>
@@ -148,9 +154,9 @@
       </div>
 
       <div>
-        <label>사진 <small>(선택)</small></label>
+        <label>사진 / photo</label>
         <div class="row">
-          <button type="button" class="btn" id="pickImage">사진 고르기</button>
+          <button type="button" class="btn" id="pickImage">파일 업로드</button>
           <span class="file-name" id="imageName"></span>
         </div>
         <input type="file" id="imageFile" accept="image/*" hidden />
@@ -159,17 +165,17 @@
 
       <div class="row" style="gap:12px">
         <div style="flex:1;min-width:140px">
-          <label for="when">언제</label>
+          <label for="when">날짜·일시 / date</label>
           <input type="text" id="when" name="when" maxlength="60" placeholder="12/6 오후 2시" />
         </div>
         <div style="flex:1;min-width:140px">
-          <label for="place">어디서</label>
+          <label for="place">장소 / place</label>
           <input type="text" id="place" name="place" maxlength="80" placeholder="와우산 정상 벤치" />
         </div>
       </div>
 
       <div>
-        <label>어떤 소리인가요</label>
+        <label>분류 / category</label>
         <div class="cats">
           <label style="margin:0"><input type="radio" name="category" value="N" /><span>N 자연</span></label>
           <label style="margin:0"><input type="radio" name="category" value="H" /><span>H 사람</span></label>
@@ -179,30 +185,20 @@
       </div>
 
       <div>
-        <label for="why">왜 이 소리를 녹음했나요</label>
-        <textarea id="why" name="why" maxlength="600"></textarea>
-      </div>
-      <div>
-        <label for="diff">현장에서 들은 것과 녹음에 담긴 것은 어떻게 달랐나요</label>
-        <textarea id="diff" name="diff" maxlength="600" placeholder="빠진 소리, 새로 들린 소리"></textarea>
-      </div>
-      <div>
-        <label for="word">이 소리를 한 단어로</label>
-        <input type="text" id="word" name="word" maxlength="40" placeholder="의성어나 느낌" />
-      </div>
-      <div>
-        <label for="note">자유롭게 적기 <small>(선택)</small></label>
-        <textarea id="note" name="note" maxlength="3000"></textarea>
-      </div>
-
-      <details>
-        <summary>위치 남기기 (선택)</summary>
-        <div class="row">
-          <button type="button" class="btn" id="locBtn">지금 위치 저장</button>
+        <label>위치 / location <small>(선택)</small></label>
+        <div class="hint" style="margin:0 0 4px">지도를 눌러 녹음한 곳을 골라 주세요. 약 100m 단위로만 저장돼요.</div>
+        <div id="map"></div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn" id="locBtn">현재 위치로</button>
+          <button type="button" class="btn" id="locClear">위치 지우기</button>
           <span class="file-name" id="locText"></span>
         </div>
-        <div class="hint">나중에 모은 소리를 지도로 펼쳐 볼 때 쓰여요. 약 100m 단위로만 저장돼요. 집에서 녹음했다면 남기지 않아도 괜찮아요.</div>
-      </details>
+      </div>
+
+      <div>
+        <label for="note">소리노트 / sound note</label>
+        <textarea id="note" name="note" maxlength="3000" style="min-height:140px" placeholder="자유롭게 소리에 대한 정보를 기입해주세요."></textarea>
+      </div>
 
       <div hidden>
         <label for="password">워크숍 비밀번호</label>
@@ -216,6 +212,7 @@
   </div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 // ===== 설정: Worker 주소를 여기에 넣어 주세요 =====
 const API = "https://sorizip-sorinote.blueboat0092.workers.dev";
@@ -234,11 +231,14 @@ let adminKey = "";
 let audioBlob = null, audioFileName = "";
 let imageBlob = null;
 let loc = null;
+let editing = null;
+function getKeys() { try { return JSON.parse(localStorage.getItem("sz_keys") || "{}"); } catch (e) { return {}; } }
+function saveKey(id, k) { const o = getKeys(); o[id] = k; try { localStorage.setItem("sz_keys", JSON.stringify(o)); } catch (e) {} }
 
 const params = new URLSearchParams(location.search);
 if (params.has("admin")) {
   try { adminKey = sessionStorage.getItem("sz_admin") || ""; } catch (e) {}
-  if (!adminKey) adminKey = prompt("관리자 열쇠") || "";
+  if (!adminKey) adminKey = (prompt("관리자 열쇠") || "").trim();
   try { sessionStorage.setItem("sz_admin", adminKey); } catch (e) {}
 }
 
@@ -260,11 +260,42 @@ function fmtDate(iso) {
   } catch (e) { return ""; }
 }
 
+// ----- map of located sounds -----
+const CAT_COLOR = { N: "#4f7a4a", H: "#b8432f", T: "#4a5f7a", U: "#8a6a2f" };
+let feedMap = null, feedLayer = null, feedFitted = false;
+function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function drawFeedMap(list) {
+  const box = $("feedMap");
+  const located = list.filter((s) => s.lat != null && s.lng != null);
+  if (!window.L || !located.length) { box.hidden = true; return; }
+  box.hidden = false;
+  if (!feedMap) {
+    feedMap = L.map("feedMap", { scrollWheelZoom: false }).setView([37.5512, 126.9227], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(feedMap);
+    feedLayer = L.layerGroup().addTo(feedMap);
+  }
+  feedLayer.clearLayers();
+  const pts = [];
+  for (const s of located) {
+    const c = CAT_COLOR[s.category] || "#3a3a3a";
+    const m = L.circleMarker([s.lat, s.lng], { radius: 8, color: c, weight: 2, fillColor: c, fillOpacity: 0.55 });
+    m.bindPopup(`<b>${esc(s.title)}</b><br>${esc(s.author)}${s.place ? " · " + esc(s.place) : ""}<br><a href="#post-${esc(s.id)}">글 보기 ↓</a>`);
+    m.addTo(feedLayer);
+    pts.push([s.lat, s.lng]);
+  }
+  setTimeout(() => {
+    feedMap.invalidateSize();
+    if (pts.length === 1) feedMap.setView(pts[0], 15);
+    else feedMap.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+  }, 50);
+}
+
 function render() {
   const feed = $("feed");
   feed.innerHTML = "";
   const list = filter ? spots.filter((s) => s.category === filter) : spots;
-  $("count").textContent = spots.length ? `${list.length} / ${spots.length}` : "";
+  $("count").textContent = spots.length ? `소리 ${list.length}개` : "";
+  drawFeedMap(list);
   if (!list.length) {
     feed.append(el("div", { class: "empty" }, spots.length ? "이 분류에는 아직 소리가 없어요." : "아직 올라온 소리가 없어요.", el("br"), spots.length ? "" : "첫 소리를 올려 주세요."));
     return;
@@ -277,7 +308,7 @@ function render() {
     if (s.when) meta.append(el("span", {}, s.when));
     meta.append(el("span", {}, fmtDate(s.createdAt)));
 
-    const post = el("article", { class: "post" + (s.hidden ? " hiddenpost" : "") }, el("h2", {}, s.title), meta);
+    const post = el("article", { class: "post" + (s.hidden ? " hiddenpost" : ""), id: "post-" + s.id }, el("h2", {}, s.title), meta);
     if (s.image) post.append(el("img", { src: s.image, alt: s.title, loading: "lazy" }));
     if (s.audio) post.append(el("audio", { src: s.audio, controls: "", preload: "none" }));
 
@@ -286,16 +317,25 @@ function render() {
     add("한 단어", s.word, "word");
     add("왜 녹음했나", s.why);
     add("현장과 녹음의 차이", s.diff);
-    add("노트", s.note);
+    add("소리노트", s.note);
     if (fields.childNodes.length) post.append(fields);
+    if (s.lat != null && s.lng != null) {
+      post.append(el("div", { style: "margin-top:10px" }, el("a", { class: "map-link", href: `https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=16/${s.lat}/${s.lng}`, target: "_blank", rel: "noopener" }, "지도에서 위치 보기 ↗")));
+    }
 
-    if (adminKey) {
+    const mine = !!getKeys()[s.id];
+    if (mine || adminKey) {
       const row = el("div", { class: "admin-row" });
-      const b1 = el("button", { class: "btn" }, s.hidden ? "다시 보이기" : "숨기기");
-      b1.onclick = () => admin(s.id, s.hidden ? "show" : "hide");
-      const b2 = el("button", { class: "btn" }, "완전히 지우기");
-      b2.onclick = () => { if (confirm("이 글과 소리, 사진을 완전히 지울까요? 되돌릴 수 없어요.")) admin(s.id, "delete"); };
-      row.append(b1, b2);
+      const be = el("button", { class: "btn" }, "수정");
+      be.onclick = () => openSheet(s);
+      row.append(be);
+      if (adminKey) {
+        const b1 = el("button", { class: "btn" }, s.hidden ? "다시 보이기" : "숨기기");
+        b1.onclick = () => admin(s.id, s.hidden ? "show" : "hide");
+        const b2 = el("button", { class: "btn" }, "완전히 지우기");
+        b2.onclick = () => { if (confirm("이 글과 소리, 사진을 완전히 지울까요? 되돌릴 수 없어요.")) admin(s.id, "delete"); };
+        row.append(b1, b2);
+      }
       post.append(row);
     }
     feed.append(post);
@@ -321,6 +361,13 @@ async function load() {
 async function admin(id, action) {
   const res = await fetch(API + "/admin", { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Key": adminKey }, body: JSON.stringify({ id, action }) });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 403) {
+    try { sessionStorage.removeItem("sz_admin"); } catch (e) {}
+    adminKey = (prompt("관리자 열쇠가 맞지 않아요. 다시 입력해 주세요. (한/영 입력 상태도 확인해 주세요)") || "").trim();
+    try { sessionStorage.setItem("sz_admin", adminKey); } catch (e) {}
+    if (adminKey) return admin(id, action);
+    return;
+  }
   if (!res.ok) alert(data.error || "실패했어요."); else load();
 }
 
@@ -330,13 +377,31 @@ document.querySelectorAll("#bar .chip").forEach((b) => b.addEventListener("click
 }));
 
 // ----- sheet -----
-function openSheet() {
+function openSheet(spot) {
+  resetForm();
   $("sheet").classList.add("open"); document.body.style.overflow = "hidden";
-  if (!$("author").value) $("author").value = store.get("sz_author");
+  initMap();
+  if (spot) {
+    editing = spot;
+    $("sheetTitle").textContent = "글 수정하기";
+    $("submit").textContent = "수정하기";
+    $("author").value = spot.author || "";
+    $("title").value = spot.title || "";
+    $("when").value = spot.when || "";
+    $("place").value = spot.place || "";
+    $("note").value = spot.note || "";
+    const r = document.querySelector(`input[name=category][value="${spot.category}"]`);
+    if (r) r.checked = true;
+    if (spot.audio) $("audioName").textContent = "지금 소리 그대로 (새 파일을 고르면 바뀌어요)";
+    if (spot.image) $("imageName").textContent = "지금 사진 그대로 (새 파일을 고르면 바뀌어요)";
+    if (spot.lat != null && spot.lng != null) setTimeout(() => setLoc(spot.lat, spot.lng, true), 80);
+  } else {
+    if (!$("author").value) $("author").value = store.get("sz_author");
+  }
   if (!$("password").value) $("password").value = store.get("sz_pw");
 }
-function closeSheet() { $("sheet").classList.remove("open"); document.body.style.overflow = ""; }
-$("openWrite").onclick = openSheet;
+function closeSheet() { $("sheet").classList.remove("open"); document.body.style.overflow = ""; if (editing) resetForm(); }
+$("openWrite").onclick = () => openSheet();
 $("closeWrite").onclick = closeSheet;
 
 // ----- audio file -----
@@ -408,16 +473,41 @@ function shrink(file, max, q) {
   });
 }
 
-// ----- location (optional) -----
+// ----- location (map picker, optional) -----
+let map = null, marker = null;
+function setLoc(lat, lng, pan) {
+  loc = { lat, lng };
+  if (map) {
+    if (!marker) marker = L.circleMarker([lat, lng], { radius: 9, color: "#b8432f", weight: 3, fillColor: "#b8432f", fillOpacity: 0.35 }).addTo(map); else marker.setLatLng([lat, lng]);
+    if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 16));
+  }
+  $("locText").textContent = "위치 선택됨 ✓";
+}
+function clearLoc() {
+  loc = null;
+  if (marker && map) { map.removeLayer(marker); marker = null; }
+  $("locText").textContent = "";
+}
+function initMap() {
+  if (!window.L) { $("locText").textContent = "지도를 불러오지 못했어요."; return; }
+  if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
+  map = L.map("map", { scrollWheelZoom: false }).setView([37.5512, 126.9227], 14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+  map.on("click", (e) => setLoc(e.latlng.lat, e.latlng.lng, false));
+  setTimeout(() => map.invalidateSize(), 50);
+}
 $("locBtn").onclick = () => {
-  if (!navigator.geolocation) { $("locText").textContent = "위치를 쓸 수 없어요."; return; }
+  if (!navigator.geolocation) { $("locText").textContent = "현재 위치를 쓸 수 없어요. 지도를 눌러 골라 주세요."; return; }
   $("locText").textContent = "찾는 중…";
   navigator.geolocation.getCurrentPosition(
-    (p) => { loc = { lat: p.coords.latitude, lng: p.coords.longitude }; $("locText").textContent = "위치 저장됨 ✓"; },
-    () => { loc = null; $("locText").textContent = "위치를 가져오지 못했어요."; },
+    (p) => setLoc(p.coords.latitude, p.coords.longitude, true),
+    () => { $("locText").textContent = "현재 위치를 가져오지 못했어요. 지도를 눌러 골라 주세요."; },
     { enableHighAccuracy: false, timeout: 10000 }
   );
 };
+$("locClear").onclick = clearLoc;
 
 // ----- submit -----
 function setMsg(t, err) { $("msg").textContent = t; $("msg").className = "msg" + (err ? " err" : ""); }
@@ -426,10 +516,11 @@ $("form").onsubmit = (e) => {
   e.preventDefault();
   if (API.includes("YOUR-SUBDOMAIN")) { setMsg("아직 저장소가 연결되지 않았어요.", true); return; }
   const fd = new FormData();
-  for (const k of ["author", "title", "when", "place", "why", "diff", "word", "note", "password"]) fd.append(k, $(k).value.trim());
+  for (const k of ["author", "title", "when", "place", "note", "password"]) fd.append(k, $(k).value.trim());
   const cat = document.querySelector("input[name=category]:checked");
   if (cat) fd.append("category", cat.value);
-  if (!audioBlob && !$("note").value.trim() && !$("why").value.trim() && !$("diff").value.trim()) { setMsg("소리나 글 중 하나는 넣어 주세요.", true); return; }
+  if (!audioBlob && !$("note").value.trim() && !(editing && editing.audio)) { setMsg("소리 파일이나 소리노트 중 하나는 넣어 주세요.", true); return; }
+  if (editing) { fd.append("id", editing.id); fd.append("editKey", getKeys()[editing.id] || ""); }
   if (audioBlob) {
     if (audioBlob.size > 30 * 1048576) { setMsg("소리 파일이 30MB보다 커요. 짧게 잘라 주세요.", true); return; }
     fd.append("audio", audioBlob, audioFileName || "sound");
@@ -440,7 +531,8 @@ $("form").onsubmit = (e) => {
   store.set("sz_pw", $("password").value.trim());
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", API + "/upload");
+  xhr.open("POST", API + (editing ? "/edit" : "/upload"));
+  if (editing && adminKey) xhr.setRequestHeader("X-Admin-Key", adminKey);
   $("submit").disabled = true; $("progress").style.display = "block"; setMsg("올리는 중…");
   xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) $("progress").firstElementChild.style.width = (ev.loaded / ev.total * 100) + "%"; };
   xhr.onload = () => {
@@ -448,6 +540,7 @@ $("form").onsubmit = (e) => {
     let data = {}; try { data = JSON.parse(xhr.responseText); } catch (err) {}
     if (xhr.status === 200 && data.ok) {
       setMsg("");
+      if (data.editKey && data.spot) saveKey(data.spot.id, data.editKey);
       resetForm(); closeSheet(); load(); window.scrollTo({ top: 0, behavior: "smooth" });
     } else setMsg(data.error || "올리지 못했어요. 다시 해 주세요.", true);
   };
@@ -459,10 +552,14 @@ function resetForm() {
   const keepAuthor = $("author").value, keepPw = $("password").value;
   $("form").reset();
   $("author").value = keepAuthor; $("password").value = keepPw;
-  audioBlob = null; imageBlob = null; loc = null; audioFileName = "";
+  audioBlob = null; imageBlob = null; audioFileName = ""; clearLoc();
   for (const id of ["audioName", "imageName", "locText"]) $(id).textContent = "";
   for (const id of ["audioPreview", "imagePreview"]) $(id).innerHTML = "";
   $("recBtn").textContent = "● 바로 녹음";
+  editing = null;
+  $("sheetTitle").textContent = "소리 올리기";
+  $("submit").textContent = "올리기";
+  setMsg("");
 }
 
 load();
