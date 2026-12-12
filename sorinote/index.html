@@ -94,6 +94,17 @@
   details summary { cursor: pointer; font-size: 13px; color: var(--ink); font-weight: 600; }
   details[open] summary { margin-bottom: 12px; }
   .notice { background: #fff7e6; border: 1px solid #e9c46a; padding: 12px; font-size: 13px; line-height: 1.6; margin-top: 16px; display: none; }
+  .comments { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .comments .k { font-family: var(--font-mono); font-size: 11px; color: var(--sub); margin-bottom: 4px; }
+  .cmt { font-size: 14px; line-height: 1.6; padding: 4px 0; word-break: keep-all; overflow-wrap: anywhere; }
+  .cmt b { font-weight: 600; color: var(--ink); margin-right: 6px; }
+  .cmt .t { font-family: var(--font-mono); font-size: 11px; color: var(--sub); margin-left: 6px; }
+  .linkbtn { background: none; border: none; padding: 0 0 0 6px; font: inherit; font-size: 12px; color: var(--sub); text-decoration: underline; cursor: pointer; }
+  .cform { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 0; }
+  .cform input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 0; }
+  .cform .cname { width: 96px; }
+  .cform .ctext { flex: 1; min-width: 160px; }
+  .cform .btn { padding: 8px 12px; }
   #feedMap { height: 300px; border: 1px solid var(--line); margin: 14px 0 4px; z-index: 0; }
   #map { height: 240px; border: 1px solid var(--line); margin-top: 8px; z-index: 0; }
   .map-link { font-family: var(--font-mono); font-size: 11.5px; color: var(--sub); }
@@ -233,6 +244,31 @@ let imageBlob = null;
 let loc = null;
 let editing = null;
 function getKeys() { try { return JSON.parse(localStorage.getItem("sz_keys") || "{}"); } catch (e) { return {}; } }
+function getCKeys() { try { return JSON.parse(localStorage.getItem("sz_ckeys") || "{}"); } catch (e) { return {}; } }
+function saveCKey(id, k) { const o = getCKeys(); o[id] = k; try { localStorage.setItem("sz_ckeys", JSON.stringify(o)); } catch (e) {} }
+function replaceSpot(sp) { const i = spots.findIndex((x) => x.id === sp.id); if (i >= 0) spots[i] = sp; render(); }
+async function addComment(id, author, text, btn) {
+  if (!author) { alert("이름을 적어 주세요."); return; }
+  if (!text) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch(API + "/comment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, author, text }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) { alert(data.error || "댓글을 달지 못했어요."); btn.disabled = false; return; }
+    store.set("sz_author", author);
+    if (data.commentId && data.key) saveCKey(data.commentId, data.key);
+    replaceSpot(data.spot);
+  } catch (e) { alert("인터넷 연결을 확인하고 다시 해 주세요."); btn.disabled = false; }
+}
+async function delComment(id, commentId) {
+  if (!confirm("이 댓글을 지울까요?")) return;
+  const headers = { "Content-Type": "application/json" };
+  if (adminKey) headers["X-Admin-Key"] = adminKey;
+  const res = await fetch(API + "/comment", { method: "POST", headers, body: JSON.stringify({ id, action: "delete", commentId, key: getCKeys()[commentId] || "" }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) { alert(data.error || "지우지 못했어요."); return; }
+  replaceSpot(data.spot);
+}
 function saveKey(id, k) { const o = getKeys(); o[id] = k; try { localStorage.setItem("sz_keys", JSON.stringify(o)); } catch (e) {} }
 
 const params = new URLSearchParams(location.search);
@@ -338,6 +374,28 @@ function render() {
       }
       post.append(row);
     }
+    const cs = Array.isArray(s.comments) ? s.comments : [];
+    const cbox = el("div", { class: "comments" }, el("div", { class: "k" }, `댓글 ${cs.length}`));
+    const myC = getCKeys();
+    for (const c of cs) {
+      const line = el("div", { class: "cmt" }, el("b", {}, c.author), c.text, el("span", { class: "t" }, fmtDate(c.createdAt)));
+      if (myC[c.id] || adminKey) {
+        const d = el("button", { class: "linkbtn", type: "button" }, "지우기");
+        d.onclick = () => delComment(s.id, c.id);
+        line.append(d);
+      }
+      cbox.append(line);
+    }
+    const cf = el("form", { class: "cform" });
+    const ni = el("input", { type: "text", class: "cname", maxlength: "40", placeholder: "이름", "aria-label": "이름" });
+    ni.value = store.get("sz_author");
+    const ti = el("input", { type: "text", class: "ctext", maxlength: "500", placeholder: "댓글 달기", "aria-label": "댓글" });
+    const sb = el("button", { class: "btn", type: "submit" }, "등록");
+    cf.append(ni, ti, sb);
+    cf.onsubmit = (e) => { e.preventDefault(); addComment(s.id, ni.value.trim(), ti.value.trim(), sb); };
+    cbox.append(cf);
+    post.append(cbox);
+
     feed.append(post);
   }
 }
